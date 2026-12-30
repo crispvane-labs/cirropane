@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CirroPane — Settings</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="cp-page">
+    <header class="cp-header">
+      <div>
+        <h1 class="cp-title">CirroPane Settings</h1>
+        <p class="cp-subtitle">Accessible monochrome controls, static weather sync preferences, and manual Shortcut Mapping.</p>
+      </div>
+      <div class="cp-header-actions">
+        <button
+          id="closeSettingsBtn"
+          type="button"
+          class="cp-btn cp-icon-btn"
+          aria-label="Hide Settings tab"
+          title="Hide Settings"
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+            <path fill="currentColor" d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.1 7.1 0 0 0-1.63-.94l-.36-2.54a.49.49 0 0 0-.49-.42h-3.84a.49.49 0 0 0-.49.42l-.36 2.54c-.58.23-1.13.54-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.31.6.22l2.39-.96c.5.4 1.05.71 1.63.94l.36 2.54c.04.24.25.42.49.42h3.84c.24 0 .45-.18.49-.42l.36-2.54c.58-.23 1.13-.54 1.63-.94l2.39.96c.22.09.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2Z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="cp-main">
+      <section class="cp-card" aria-label="Switch Light and Dark modes">
+        <h2 class="cp-section-title">Switch Light/Dark modes</h2>
+        <p class="cp-body">Choose how CirroPane's extension menus and Settings page appear. Auto mode follows your operating system's live Light or Dark appearance.</p>
+        <div class="cp-row" role="group" aria-label="Appearance mode">
+          <button type="button" class="cp-btn cp-mode-btn" data-mode="light">Light mode</button>
+          <button type="button" class="cp-btn cp-mode-btn" data-mode="dark">Dark mode</button>
+          <button type="button" class="cp-btn cp-mode-btn" data-mode="auto">Auto mode</button>
+        </div>
+      </section>
+
+      <section class="cp-card" aria-label="Shortcut Mapping">
+        <h2 class="cp-section-title">Shortcut Mapping</h2>
+        <p class="cp-body">
+          All keyboard shortcuts are <strong>unassigned by default</strong>. Click <strong>Shortcut Mapping</strong> next to any action, then press a modifier key (such as <code>Alt</code>, <code>Ctrl</code>, or <code>Command</code>) plus a letter or number (for example, <code>Alt+Shift+R</code>). Press <code>Escape</code> to cancel.
+        </p>
+        <p id="shortcutStatus" class="cp-alert cp-hidden" role="status" aria-live="polite"></p>
+        <div id="shortcutList" class="cp-stack"></div>
+      </section>
+
+      <section class="cp-card" aria-label="Weather Sync Preferences">
+        <h2 class="cp-section-title">Weather Sync &amp; Refresh Preferences</h2>
+        <p id="syncSummary" class="cp-body">Loading current sync status…</p>
+        <div class="cp-stack">
+          <p class="cp-label">Auto-Refresh Interval</p>
+          <div class="cp-row" role="group" aria-label="Auto refresh interval">
+            <button type="button" class="cp-btn cp-interval-btn" data-minutes="15">15 min</button>
+            <button type="button" class="cp-btn cp-interval-btn" data-minutes="30">30 min</button>
+            <button type="button" class="cp-btn cp-interval-btn" data-minutes="60">60 min</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="cp-card" aria-label="Reset Controls">
+        <h2 class="cp-section-title">Theme &amp; Settings Reset</h2>
+        <p class="cp-body">All settings are saved locally in Firefox and restored automatically after browser restarts and computer reboots.</p>
+        <div class="cp-row">
+          <button id="resetThemeBtn" type="button" class="cp-btn">Reset to Firefox Default Theme</button>
+          <button id="resetAllBtn" type="button" class="cp-btn">Reset All Settings to Defaults</button>
+        </div>
+        <div id="resetConfirmBox" class="cp-confirm-box cp-hidden" role="region" aria-label="Confirm reset all settings">
+          <p class="cp-body"><strong>Confirm reset:</strong> This clears your saved city, GPS consent, custom shortcuts, and resets CirroPane back to defaults.</p>
+          <div class="cp-row">
+            <button id="confirmResetAllBtn" type="button" class="cp-btn">Confirm Reset All Settings</button>
+            <button id="cancelResetAllBtn" type="button" class="cp-btn">Cancel</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="options.js"></script>
+</body>
+</html>

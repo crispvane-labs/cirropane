@@ -6,10 +6,12 @@
  */
 
 import { applyAppearanceMode, watchSystemAppearance } from "../shared/appearance.js";
+import { STORAGE_KEY } from "../shared/storage.js";
 import { PRESET_ORDER, getPreset } from "../themes/presets.js";
 
 const gearBtn = document.getElementById("gearBtn");
 const quickSettings = document.getElementById("quickSettings");
+const openOptionsBtn = document.getElementById("openOptionsBtn");
 const activeThemeName = document.getElementById("activeThemeName");
 const activeThemeMode = document.getElementById("activeThemeMode");
 const resetBtn = document.getElementById("resetBtn");
@@ -280,6 +282,18 @@ gearBtn.addEventListener("click", () => {
   const isNowOpen = quickSettings.classList.toggle("cp-hidden") === false;
   gearBtn.classList.toggle("is-active", isNowOpen);
   gearBtn.setAttribute("aria-expanded", String(isNowOpen));
+});
+
+openOptionsBtn.addEventListener("click", async () => {
+  await browser.runtime.openOptionsPage();
+  window.close();
+});
+
+browser.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName === "local" && changes[STORAGE_KEY]?.newValue) {
+    currentState = changes[STORAGE_KEY].newValue;
+    renderAll();
+  }
 });
 
 modeManualBtn.addEventListener("click", async () => {

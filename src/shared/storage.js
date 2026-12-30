@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   lastUpdatedAt: null,
   lastWeatherSummary: null,
   lastSyncError: null,
+  customShortcuts: {},
 });
 
 /**
@@ -30,7 +31,25 @@ export async function loadSettings() {
   return {
     ...DEFAULT_SETTINGS,
     ...stored,
+    customShortcuts: {
+      ...(stored.customShortcuts && typeof stored.customShortcuts === "object"
+        ? stored.customShortcuts
+        : {}),
+    },
   };
+}
+
+/**
+ * Reset all stored CirroPane settings back to clean defaults.
+ * @returns {Promise<typeof DEFAULT_SETTINGS>}
+ */
+export async function resetAllSettings() {
+  const fresh = {
+    ...DEFAULT_SETTINGS,
+    customShortcuts: {},
+  };
+  await browser.storage.local.set({ [STORAGE_KEY]: fresh });
+  return fresh;
 }
 
 /**

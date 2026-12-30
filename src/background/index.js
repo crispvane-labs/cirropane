@@ -4,7 +4,7 @@
  * Open-Meteo live weather sync, browser.alarms polling, and manual preview/lock.
  */
 
-import { loadSettings, saveSettings } from "../shared/storage.js";
+import { loadSettings, resetAllSettings, saveSettings } from "../shared/storage.js";
 import { getPreset } from "../themes/presets.js";
 import { mapWeatherToPresetId } from "../themes/mapper.js";
 import { fetchCurrentWeather, roundCoordinate, searchCities } from "./weather-client.js";
@@ -341,6 +341,28 @@ browser.runtime.onMessage.addListener((message, sender) => {
       const updated = await saveSettings({ refreshIntervalMinutes: minutes });
       await scheduleWeatherAlarm(minutes);
       return updated;
+    })();
+  }
+
+  if (message.type === "SAVE_CUSTOM_SHORTCUTS" && message.shortcuts && typeof message.shortcuts === "object") {
+    const sanitized = {};
+    for (const [cmd, key] of Object.entries(message.shortcuts)) {
+      if (typeof cmd === "string" && typeof key === "string") {
+        sanitized[cmd.slice(0, 64)] = key.slice(0, 64);
+      }
+    }
+    return saveSettings({ customShortcuts: sanitized });
+  }
+
+  if (message.type === "RESET_ALL_SETTINGS") {
+    return (async () => {
+      await browser.theme.reset();
+      lastAppliedPresetId = null;
+      await browser.alarms.clear(WEATHER_ALARM_NAME);
+      const fresh = await resetAllSettings();
+      await scheduleWeatherAlarm(fresh.refreshIntervalMinutes);
+      await applyPreset(fresh.activePresetId, { force: true });
+      return loadSettings();
     })();
   }
 
