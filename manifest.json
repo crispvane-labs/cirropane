@@ -36,7 +36,8 @@
     "type": "module"
   },
   "action": {
-    "default_title": "CirroPane — Click to preview next static weather theme",
+    "default_title": "CirroPane — Static Weather Theme",
+    "default_popup": "src/popup/popup.html",
     "default_icon": {
       "16": "assets/icons/icon16.png",
       "32": "assets/icons/icon32.png",

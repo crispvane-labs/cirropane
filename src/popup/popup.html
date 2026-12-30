@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CirroPane</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="cp-header">
+    <h1 class="cp-title">CirroPane</h1>
+    <button
+      id="gearBtn"
+      type="button"
+      class="cp-btn cp-icon-btn"
+      aria-label="Toggle quick appearance settings"
+      aria-expanded="false"
+      title="Switch Light/Dark modes"
+    >
+      <svg class="cp-gear-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+        <path fill="currentColor" d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.1 7.1 0 0 0-1.63-.94l-.36-2.54a.49.49 0 0 0-.49-.42h-3.84a.49.49 0 0 0-.49.42l-.36 2.54c-.58.23-1.13.54-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.31.6.22l2.39-.96c.5.4 1.05.71 1.63.94l.36 2.54c.04.24.25.42.49.42h3.84c.24 0 .45-.18.49-.42l.36-2.54c.58-.23 1.13-.54 1.63-.94l2.39.96c.22.09.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2Z"/>
+      </svg>
+    </button>
+  </header>
+
+  <section id="quickSettings" class="cp-panel cp-hidden" aria-label="Switch Light and Dark modes">
+    <h2 class="cp-section-title">Switch Light/Dark modes</h2>
+    <div class="cp-row">
+      <button type="button" class="cp-btn cp-mode-btn" data-mode="light">Light mode</button>
+      <button type="button" class="cp-btn cp-mode-btn" data-mode="dark">Dark mode</button>
+      <button type="button" class="cp-btn cp-mode-btn" data-mode="auto">Auto mode</button>
+    </div>
+  </section>
+
+  <main class="cp-main">
+    <section class="cp-status-box" aria-live="polite">
+      <p class="cp-status-label">Active Static Theme</p>
+      <p id="activeThemeName" class="cp-status-value">Loading…</p>
+      <p id="activeThemeMode" class="cp-status-sub">Mode: —</p>
+      <div class="cp-action-row">
+        <button id="resetBtn" type="button" class="cp-btn">Reset to Firefox Default</button>
+        <button id="clearLockBtn" type="button" class="cp-btn cp-hidden">Unlock Manual Theme</button>
+      </div>
+    </section>
+
+    <section class="cp-section" aria-label="Filter weather themes">
+      <h2 class="cp-section-title">Preview &amp; Lock Static Weather Theme</h2>
+      <div class="cp-row" role="group" aria-label="Day or Night filter">
+        <button type="button" class="cp-btn cp-filter-btn" data-filter="all">All (18)</button>
+        <button type="button" class="cp-btn cp-filter-btn" data-filter="day">Day (9)</button>
+        <button type="button" class="cp-btn cp-filter-btn" data-filter="night">Night (9)</button>
+      </div>
+    </section>
+
+    <section class="cp-preset-list" id="presetList" aria-label="Static weather theme presets"></section>
+  </main>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

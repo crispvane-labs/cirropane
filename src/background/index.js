@@ -1,11 +1,11 @@
 /**
  * CirroPane Background Entry Point (Firefox Manifest V3 ES Module).
- * Feature Slice 1: Static-image-based browser.theme.update() & reset() engine
- * with zero-flicker state persistence and toolbar click cycling for manual verification.
+ * Static-image-based browser.theme.update() & reset() engine with persistent settings,
+ * manual weather preview/lock, and accessible appearance mode persistence.
  */
 
 import { loadSettings, saveSettings } from "../shared/storage.js";
-import { PRESET_ORDER, getPreset } from "../themes/presets.js";
+import { getPreset } from "../themes/presets.js";
 
 let lastAppliedPresetId = null;
 
@@ -13,31 +13,34 @@ let lastAppliedPresetId = null;
  * Apply a static weather theme preset via browser.theme.update().
  * Uses zero-flicker caching so redundant identical updates are skipped unless forced.
  * @param {string} presetId
- * @param {{ force?: boolean }} [options]
+ * @param {{ force?: boolean, lockedPresetId?: string | null }} [options]
  */
-export async function applyPreset(presetId, { force = false } = {}) {
+export async function applyPreset(presetId, { force = false, lockedPresetId } = {}) {
   const preset = getPreset(presetId);
 
-  if (!force && lastAppliedPresetId === preset.id) {
-    return preset;
+  if (force || lastAppliedPresetId !== preset.id) {
+    await browser.theme.update(preset.theme);
+    lastAppliedPresetId = preset.id;
   }
 
-  await browser.theme.update(preset.theme);
-  lastAppliedPresetId = preset.id;
-
-  await saveSettings({
+  const patch = {
     enabled: true,
     activePresetId: preset.id,
-  });
+  };
+  if (lockedPresetId !== undefined) {
+    patch.lockedPresetId = lockedPresetId;
+  }
+
+  const nextState = await saveSettings(patch);
 
   await browser.action.setBadgeText({ text: preset.badge });
   await browser.action.setBadgeBackgroundColor({ color: "#000000" });
   await browser.action.setBadgeTextColor({ color: "#FFFFFF" });
   await browser.action.setTitle({
-    title: `CirroPane: ${preset.label} (Click to preview next static theme)`,
+    title: `CirroPane: ${preset.label}`,
   });
 
-  return preset;
+  return nextState;
 }
 
 /**
@@ -47,7 +50,7 @@ export async function resetToDefault() {
   await browser.theme.reset();
   lastAppliedPresetId = null;
 
-  await saveSettings({
+  const nextState = await saveSettings({
     enabled: false,
   });
 
@@ -55,8 +58,10 @@ export async function resetToDefault() {
   await browser.action.setBadgeBackgroundColor({ color: "#000000" });
   await browser.action.setBadgeTextColor({ color: "#FFFFFF" });
   await browser.action.setTitle({
-    title: "CirroPane: Default Firefox theme (Click to enable Clear / Sunny)",
+    title: "CirroPane: Default Firefox theme",
   });
+
+  return nextState;
 }
 
 /**
@@ -81,24 +86,6 @@ browser.runtime.onStartup.addListener(() => {
   void restorePersistedTheme();
 });
 
-// Feature Slice 1 toolbar click handler: cycles cleanly through all 18 static presets + Default Reset
-// (Replaced by the accessible monochrome popup in Feature Slice 2)
-browser.action.onClicked.addListener(async () => {
-  const settings = await loadSettings();
-  if (!settings.enabled) {
-    await applyPreset(PRESET_ORDER[0], { force: true });
-    return;
-  }
-
-  const currentIdx = PRESET_ORDER.indexOf(settings.activePresetId);
-  if (currentIdx === -1 || currentIdx === PRESET_ORDER.length - 1) {
-    await resetToDefault();
-    return;
-  }
-
-  await applyPreset(PRESET_ORDER[currentIdx + 1], { force: true });
-});
-
 // Unassigned-by-default keyboard commands (mapped manually in Feature Slice 5)
 browser.commands.onCommand.addListener(async (command) => {
   if (command === "reset-default-theme") {
@@ -114,16 +101,33 @@ browser.runtime.onMessage.addListener((message, sender) => {
     return undefined;
   }
 
+  if (message.type === "GET_STATE") {
+    return loadSettings();
+  }
+
   if (message.type === "APPLY_PRESET" && typeof message.presetId === "string") {
     return applyPreset(message.presetId, { force: true });
+  }
+
+  if (message.type === "LOCK_PRESET" && typeof message.presetId === "string") {
+    return applyPreset(message.presetId, { force: true, lockedPresetId: message.presetId });
+  }
+
+  if (message.type === "CLEAR_LOCK") {
+    return saveSettings({ lockedPresetId: null });
   }
 
   if (message.type === "RESET_DEFAULT") {
     return resetToDefault();
   }
 
-  if (message.type === "GET_STATE") {
-    return loadSettings();
+  if (
+    message.type === "SET_APPEARANCE" &&
+    (message.appearanceMode === "light" ||
+      message.appearanceMode === "dark" ||
+      message.appearanceMode === "auto")
+  ) {
+    return saveSettings({ appearanceMode: message.appearanceMode });
   }
 
   return undefined;
