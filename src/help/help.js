@@ -17,7 +17,7 @@ const HELP_TOPICS = Object.freeze([
     id: "features-and-usage",
     title: "Features and Usage guide",
     paragraphs: [
-      "CirroPane updates your Firefox browser chrome (window frame, toolbar, tab strip, Vertical Tabs sidebar, and native New Tab background) using static, zero-animation weather-matched background images and WCAG AA atmospheric color palettes.",
+      "CirroPane updates your Firefox browser chrome (window frame, toolbar, tab strip, Vertical Tabs sidebar, and native New Tab background) using a static image for each weather state, with zero animations and WCAG 2.2 AA atmospheric color palettes.",
       "Supported static weather themes cover 9 weather conditions across Day and Night (18 presets total): Clear / Sunny, Partly Cloudy, Overcast / Cloudy, Fog / Mist, Rain / Drizzle, Thunderstorm, Snow, Blizzard / Heavy Snow, and Windy / Gale.",
       "Manual City Sync: Open the CirroPane toolbar popup, search for any city (for example, Melbourne), and select a result. CirroPane automatically polls Open-Meteo on your chosen interval (15, 30, or 60 minutes) and swaps the static chrome image only when the weather state changes.",
       "Opt-In Device Location (GPS): Switch to Device Location (GPS) in the popup to review the privacy consent notice and grant Firefox optional geolocation permission. Coordinates are rounded to 0.01 degrees (~1.1 km) before querying Open-Meteo, and you can revoke permission in one click at any time.",
@@ -41,8 +41,8 @@ const HELP_TOPICS = Object.freeze([
     paragraphs: [
       "Zero Accounts & Zero Telemetry: CirroPane does not require an account, does not collect analytics, and never accesses your browsing history, open tabs, or visited web pages.",
       "Local-First Persistence: All user preferences (appearance mode, saved city, refresh interval, manual lock, and custom shortcuts) are stored strictly on your device using Firefox browser.storage.local.",
-      "Coarse Location Privacy: Whether you use Manual City search or opt-in Device Location (GPS), CirroPane rounds geographic coordinates to 0.01 degrees (~1.1 km) before requesting current weather codes from Open-Meteo. No personal data is stored on any CirroPane server.",
-      "Security Architecture: Built on Firefox Manifest V3 with a strict Content Security Policy (script-src 'self'; object-src 'none'), zero remote executable code, zero eval, and unminified local ES modules.",
+      "Coarse Location Privacy: Whether you use Manual City search or opt-in Device Location (GPS), CirroPane asks Firefox for optional locationInfo consent, rounds geographic coordinates to 0.01 degrees (~1.1 km), and sends only those coarse coordinates to Open-Meteo. CirroPane has no servers of its own; like any HTTPS service, Open-Meteo also receives your IP address and may retain short-term server logs (up to 90 days) under its terms (https://open-meteo.com/en/terms).",
+      "Security Architecture: Built on Firefox Manifest V3 with a strict Content Security Policy (default-src 'self'; script-src 'self'; object-src 'none'; connect-src https://api.open-meteo.com https://geocoding-api.open-meteo.com; base-uri 'none'; form-action 'none'), zero remote executable code, zero eval, and unminified local ES modules.",
       "Public Privacy Policy: https://www.crispvanelabs.com/cirropane/privacy",
     ],
   },
@@ -52,7 +52,6 @@ const HELP_TOPICS = Object.freeze([
     paragraphs: [
       "If you encounter a bug, accessibility barrier, privacy question, or security vulnerability in CirroPane, please contact support.",
       "Support Portal: https://www.crispvanelabs.com/cirropane/support",
-      "Support Email: support@crispvanelabs.com",
       "Security Response Target: Critical vulnerabilities are acknowledged within 24 hours and targeted for remediation within 72 hours.",
     ],
   },
@@ -60,8 +59,8 @@ const HELP_TOPICS = Object.freeze([
     id: "third-party-notices",
     title: "Third Party Notices & Consent",
     paragraphs: [
-      "Weather & Geocoding Data: Live weather condition codes, wind speed, temperature, day/night status, and city geocoding are provided by Open-Meteo (https://open-meteo.com/) under its public API terms.",
-      "User Consent: Network requests to Open-Meteo occur only after you search for a city or explicitly opt in to Device Location (GPS). Optional Firefox geolocation permission can be revoked at any time from the CirroPane popup or Firefox Add-ons Manager.",
+      "Weather & Geocoding Data: Weather data by Open-Meteo.com (https://open-meteo.com/), licensed under Creative Commons Attribution 4.0 (CC BY 4.0: https://creativecommons.org/licenses/by/4.0/). The free Open-Meteo API is for non-commercial use under Open-Meteo's terms (https://open-meteo.com/en/terms).",
+      "User Consent: Network requests to Open-Meteo occur only after you grant Firefox's optional locationInfo consent during city search or Device Location (GPS) opt-in. Scheduled polling automatically stops when CirroPane is paused or locked to a manual theme, and permissions can be revoked at any time from the CirroPane popup or Firefox Add-ons Manager.",
       "Zero Third-Party Runtime Libraries: CirroPane bundles zero third-party JavaScript libraries, trackers, or remote fonts; all icons and 18 static weather chrome banners are original zero-EXIF PNG assets.",
     ],
   },

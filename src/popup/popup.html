@@ -15,6 +15,7 @@
       class="cp-btn cp-icon-btn"
       aria-label="Toggle quick appearance settings"
       aria-expanded="false"
+      aria-controls="quickSettings"
       title="Switch Light/Dark modes"
     >
       <svg class="cp-gear-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
@@ -37,10 +38,12 @@
   </section>
 
   <main class="cp-main">
-    <section class="cp-status-box" aria-live="polite">
+    <section class="cp-status-box" aria-label="Active static theme">
       <p class="cp-status-label">Active Static Theme</p>
-      <p id="activeThemeName" class="cp-status-value">Loading…</p>
-      <p id="activeThemeMode" class="cp-status-sub">Mode: —</p>
+      <div aria-live="polite">
+        <p id="activeThemeName" class="cp-status-value">Loading…</p>
+        <p id="activeThemeMode" class="cp-status-sub">Mode: —</p>
+      </div>
       <div class="cp-action-row">
         <button id="resetBtn" type="button" class="cp-btn">Reset to Firefox Default</button>
         <button id="clearLockBtn" type="button" class="cp-btn cp-hidden">Unlock &amp; Sync Live Weather</button>
@@ -57,11 +60,13 @@
         <button id="modeGpsBtn" type="button" class="cp-btn">Device Location (GPS)</button>
       </div>
 
-      <div id="gpsConsentBox" class="cp-consent-box cp-hidden" role="region" aria-label="Device Location Privacy Consent">
+      <div id="gpsConsentBox" class="cp-consent-box cp-hidden" role="region" tabindex="-1" aria-label="Device Location Privacy Consent">
         <p class="cp-status-label">Device Location Consent</p>
         <p class="cp-status-sub">
           CirroPane asks Firefox for your device location, rounds coordinates to 0.01° (~1.1 km),
-          and sends only those coarse coordinates to Open-Meteo for live weather. Nothing is stored on any server.
+          and sends only those coarse coordinates to Open-Meteo for live weather. CirroPane has no servers of its own.
+          Like any website, Open-Meteo also receives your IP address and may keep short-term server logs under its terms.
+          Firefox will ask you to confirm.
         </p>
         <div class="cp-row">
           <button id="confirmGpsBtn" type="button" class="cp-btn">Allow Device Location</button>
@@ -87,9 +92,13 @@
         <button id="citySearchBtn" type="submit" class="cp-btn">Search</button>
       </form>
 
-      <div id="cityResults" class="cp-preset-list cp-hidden" aria-label="City search results"></div>
+      <p id="cityStatus" class="cp-status-sub cp-status-live" role="status"></p>
+      <div id="cityResults" class="cp-preset-list cp-hidden" role="group" aria-label="City search results"></div>
 
       <button id="refreshWeatherBtn" type="button" class="cp-btn">Refresh Weather Now</button>
+      <p class="cp-status-sub">
+        <a class="cp-link" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo.com</a> (CC BY 4.0)
+      </p>
 
       <div class="cp-interval-block">
         <p class="cp-status-label">Auto-Refresh Interval</p>

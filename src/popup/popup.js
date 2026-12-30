@@ -1,8 +1,8 @@
 /**
- * CirroPane Popup Controller (Feature Slice 4).
- * Accessible monochrome UI with opt-in Device GPS (0.01° rounding + explicit consent),
+ * CirroPane Popup Controller (v1.0.0).
+ * Accessible monochrome UI with Firefox locationInfo consent, opt-in Device GPS (0.01° rounding),
  * Open-Meteo manual city search, live weather sync, polling intervals, manual preview/lock,
- * and Light/Dark/Auto modes.
+ * pause/resume, keyboard focus preservation, and Light/Dark/Auto modes.
  */
 
 import { applyAppearanceMode, watchSystemAppearance } from "../shared/appearance.js";
@@ -30,6 +30,7 @@ const revokeGpsBtn = document.getElementById("revokeGpsBtn");
 const citySearchForm = document.getElementById("citySearchForm");
 const cityInput = document.getElementById("cityInput");
 const citySearchBtn = document.getElementById("citySearchBtn");
+const cityStatus = document.getElementById("cityStatus");
 const cityResults = document.getElementById("cityResults");
 const refreshWeatherBtn = document.getElementById("refreshWeatherBtn");
 const presetList = document.getElementById("presetList");
@@ -39,6 +40,10 @@ const intervalButtons = Array.from(document.querySelectorAll(".cp-interval-btn")
 
 let currentState = null;
 let currentFilter = "all"; // "all" | "day" | "night"
+let popupError = "";
+
+const CONSENT_DECLINED =
+  "Permission was declined, so nothing was sent to Open-Meteo. You can still preview and lock any static theme below.";
 
 function setButtonLabelWithTick(button, baseLabel, isActive) {
   const cleanLabel = baseLabel.replace(/^✓\s*/, "");
@@ -49,6 +54,39 @@ function setButtonLabelWithTick(button, baseLabel, isActive) {
 
 function roundToCoarseCoord(value) {
   return Math.round(Number(value) * 100) / 100;
+}
+
+function hideAndKeepFocus(element, focusTarget) {
+  const hadFocus = element.contains(document.activeElement);
+  element.classList.add("cp-hidden");
+  if (hadFocus && focusTarget) focusTarget.focus();
+}
+
+async function sendAction(message) {
+  try {
+    const updated = await browser.runtime.sendMessage(message);
+    if (updated) {
+      currentState = updated;
+      renderAll();
+    }
+  } catch {
+    showError("CirroPane could not complete that action. Please try again.");
+  }
+}
+
+/**
+ * Request Firefox's built-in optional locationInfo data-collection consent.
+ * Must be called directly inside a user gesture handler.
+ */
+async function requestLocationConsent(permissions = []) {
+  try {
+    return await browser.permissions.request({
+      permissions,
+      data_collection: ["locationInfo"],
+    });
+  } catch {
+    return false;
+  }
 }
 
 function formatLocationLabel(loc) {
@@ -69,7 +107,8 @@ function formatUpdatedTime(isoString) {
   return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-function showError(message) {
+function paintError(message) {
+  if (weatherError.textContent === message) return;
   if (!message) {
     weatherError.textContent = "";
     weatherError.classList.add("cp-hidden");
@@ -77,6 +116,11 @@ function showError(message) {
   }
   weatherError.textContent = message;
   weatherError.classList.remove("cp-hidden");
+}
+
+function showError(message) {
+  popupError = message;
+  paintError(message || currentState?.lastSyncError || "");
 }
 
 function getCurrentPositionPromise() {
@@ -89,9 +133,9 @@ function getCurrentPositionPromise() {
       (position) => resolve(position),
       (err) => {
         if (err && err.code === 1) {
-          reject(new Error("Device location was denied by Firefox or macOS Location Services."));
+          reject(new Error("Device location was denied by Firefox or by your computer's location settings."));
         } else if (err && err.code === 2) {
-          reject(new Error("Device location is currently unavailable. Check macOS Privacy & Security → Location Services → Firefox."));
+          reject(new Error("Device location is currently unavailable. Check that Location Services are enabled for Firefox."));
         } else if (err && err.code === 3) {
           reject(new Error("Device location timed out. Try again or use Manual City search."));
         } else {
@@ -109,32 +153,24 @@ function getCurrentPositionPromise() {
 
 async function requestAndSyncGpsLocation(triggerButton, idleLabel) {
   showError("");
-  triggerButton.disabled = true;
-  triggerButton.textContent = "Locating…";
 
   try {
-    // Must be called directly inside a user gesture handler in Firefox MV3
-    const granted = await browser.permissions.request({ permissions: ["geolocation"] });
+    const granted = await requestLocationConsent(["geolocation"]);
     if (!granted) {
-      gpsConsentBox.classList.add("cp-hidden");
-      showError("Location permission was declined. CirroPane will keep using Manual City mode.");
+      hideAndKeepFocus(gpsConsentBox, modeGpsBtn);
+      showError(CONSENT_DECLINED);
       return;
     }
+
+    triggerButton.disabled = true;
+    triggerButton.textContent = "Locating…";
 
     const pos = await getCurrentPositionPromise();
     const lat = roundToCoarseCoord(pos.coords.latitude);
     const lon = roundToCoarseCoord(pos.coords.longitude);
 
-    gpsConsentBox.classList.add("cp-hidden");
-    const updated = await browser.runtime.sendMessage({
-      type: "SET_GPS_LOCATION",
-      latitude: lat,
-      longitude: lon,
-    });
-    if (updated) {
-      currentState = updated;
-      renderAll();
-    }
+    hideAndKeepFocus(gpsConsentBox, modeGpsBtn);
+    await sendAction({ type: "SET_GPS_LOCATION", latitude: lat, longitude: lon });
   } catch (err) {
     showError(err instanceof Error ? err.message : "Could not read device location.");
   } finally {
@@ -181,10 +217,15 @@ function renderLocationModeUI() {
   const isGps = currentState?.locationMode === "gps";
   setButtonLabelWithTick(modeManualBtn, "Manual City", !isGps);
   setButtonLabelWithTick(modeGpsBtn, "Device Location (GPS)", isGps);
-  gpsControls.classList.toggle("cp-hidden", !isGps);
+  if (isGps) {
+    gpsControls.classList.remove("cp-hidden");
+  } else {
+    hideAndKeepFocus(gpsControls, modeManualBtn);
+  }
   citySearchForm.classList.toggle("cp-hidden", isGps);
   if (isGps) {
     cityResults.classList.add("cp-hidden");
+    cityStatus.textContent = "";
   }
 }
 
@@ -198,7 +239,8 @@ function renderStatus() {
     activeThemeName.textContent = "Default Firefox Theme";
     activeThemeMode.textContent = "Mode: Off (CirroPane paused)";
     setButtonLabelWithTick(resetBtn, "Reset to Firefox Default", true);
-    clearLockBtn.classList.add("cp-hidden");
+    clearLockBtn.textContent = hasLocation ? "Resume Live Weather Sync" : "Resume CirroPane Theme";
+    clearLockBtn.classList.remove("cp-hidden");
   } else {
     const preset = getPreset(lockedId || activeId);
     activeThemeName.textContent = preset.label;
@@ -211,7 +253,12 @@ function renderStatus() {
       activeThemeMode.textContent = "Mode: Active (static image)";
     }
     setButtonLabelWithTick(resetBtn, "Reset to Firefox Default", false);
-    clearLockBtn.classList.toggle("cp-hidden", !lockedId);
+    clearLockBtn.textContent = "Unlock & Sync Live Weather";
+    if (lockedId) {
+      clearLockBtn.classList.remove("cp-hidden");
+    } else {
+      hideAndKeepFocus(clearLockBtn, resetBtn);
+    }
   }
 }
 
@@ -231,40 +278,35 @@ function renderWeatherSummary() {
     weatherSummary.textContent = `Location: ${formatLocationLabel(loc)} (waiting for first sync)`;
   }
 
-  showError(currentState?.lastSyncError || "");
+  paintError(popupError || currentState?.lastSyncError || "");
 }
 
+function buildPresetButtons() {
+  const filteredIds = PRESET_ORDER.filter(
+    (id) => currentFilter === "all" || id.endsWith(`-${currentFilter}`)
+  );
+  presetList.replaceChildren(
+    ...filteredIds.map((id) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cp-btn";
+      btn.dataset.presetId = id;
+      btn.addEventListener("click", () => {
+        showError("");
+        void sendAction({ type: "LOCK_PRESET", presetId: id });
+      });
+      return btn;
+    })
+  );
+}
+
+/** Update labels in place so keyboard focus is preserved (WCAG 2.4.3). */
 function renderPresets() {
-  presetList.replaceChildren();
   const enabled = Boolean(currentState?.enabled);
   const activeId = enabled ? (currentState?.lockedPresetId || currentState?.activePresetId) : null;
-
-  const filteredIds = PRESET_ORDER.filter((id) => {
-    if (currentFilter === "day") return id.endsWith("-day");
-    if (currentFilter === "night") return id.endsWith("-night");
-    return true;
-  });
-
-  for (const id of filteredIds) {
-    const preset = getPreset(id);
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "cp-btn";
-    btn.dataset.presetId = id;
-    setButtonLabelWithTick(btn, preset.label, activeId === id);
-
-    btn.addEventListener("click", async () => {
-      const updated = await browser.runtime.sendMessage({
-        type: "LOCK_PRESET",
-        presetId: id,
-      });
-      if (updated) {
-        currentState = updated;
-        renderAll();
-      }
-    });
-
-    presetList.appendChild(btn);
+  for (const btn of presetList.children) {
+    const id = btn.dataset.presetId;
+    setButtonLabelWithTick(btn, getPreset(id).label, activeId === id);
   }
 }
 
@@ -302,14 +344,10 @@ browser.storage.onChanged.addListener((changes, areaName) => {
   }
 });
 
-modeManualBtn.addEventListener("click", async () => {
+modeManualBtn.addEventListener("click", () => {
   gpsConsentBox.classList.add("cp-hidden");
   showError("");
-  const updated = await browser.runtime.sendMessage({ type: "SWITCH_TO_MANUAL" });
-  if (updated) {
-    currentState = updated;
-    renderAll();
-  }
+  void sendAction({ type: "SWITCH_TO_MANUAL" });
 });
 
 modeGpsBtn.addEventListener("click", () => {
@@ -318,6 +356,7 @@ modeGpsBtn.addEventListener("click", () => {
     void requestAndSyncGpsLocation(modeGpsBtn, "Device Location (GPS)");
   } else {
     gpsConsentBox.classList.remove("cp-hidden");
+    gpsConsentBox.focus();
   }
 });
 
@@ -326,7 +365,7 @@ confirmGpsBtn.addEventListener("click", () => {
 });
 
 cancelGpsBtn.addEventListener("click", () => {
-  gpsConsentBox.classList.add("cp-hidden");
+  hideAndKeepFocus(gpsConsentBox, modeGpsBtn);
 });
 
 updateGpsBtn.addEventListener("click", () => {
@@ -341,24 +380,12 @@ revokeGpsBtn.addEventListener("click", async () => {
     // Ignore if already revoked
   }
   gpsConsentBox.classList.add("cp-hidden");
-  const updated = await browser.runtime.sendMessage({ type: "REVOKE_GPS" });
-  if (updated) {
-    currentState = updated;
-    renderAll();
-  }
+  await sendAction({ type: "REVOKE_GPS" });
 });
 
 for (const btn of modeButtons) {
-  btn.addEventListener("click", async () => {
-    const mode = btn.dataset.mode;
-    const updated = await browser.runtime.sendMessage({
-      type: "SET_APPEARANCE",
-      appearanceMode: mode,
-    });
-    if (updated) {
-      currentState = updated;
-      renderAll();
-    }
+  btn.addEventListener("click", () => {
+    void sendAction({ type: "SET_APPEARANCE", appearanceMode: btn.dataset.mode });
   });
 }
 
@@ -366,21 +393,14 @@ for (const btn of filterButtons) {
   btn.addEventListener("click", () => {
     currentFilter = btn.dataset.filter;
     renderFilterButtons();
+    buildPresetButtons();
     renderPresets();
   });
 }
 
 for (const btn of intervalButtons) {
-  btn.addEventListener("click", async () => {
-    const minutes = Number(btn.dataset.minutes);
-    const updated = await browser.runtime.sendMessage({
-      type: "SET_REFRESH_INTERVAL",
-      intervalMinutes: minutes,
-    });
-    if (updated) {
-      currentState = updated;
-      renderAll();
-    }
+  btn.addEventListener("click", () => {
+    void sendAction({ type: "SET_REFRESH_INTERVAL", intervalMinutes: Number(btn.dataset.minutes) });
   });
 }
 
@@ -389,6 +409,7 @@ citySearchForm.addEventListener("submit", async (event) => {
   const query = cityInput.value.trim();
   cityResults.replaceChildren();
   cityResults.classList.add("cp-hidden");
+  cityStatus.textContent = "";
 
   if (query.length < 2) {
     showError("Enter at least 2 characters to search for a city.");
@@ -396,6 +417,11 @@ citySearchForm.addEventListener("submit", async (event) => {
   }
 
   showError("");
+  if (!(await requestLocationConsent())) {
+    showError(CONSENT_DECLINED);
+    return;
+  }
+
   citySearchBtn.disabled = true;
   citySearchBtn.textContent = "Searching…";
 
@@ -424,25 +450,21 @@ citySearchForm.addEventListener("submit", async (event) => {
         cityResults.replaceChildren();
         cityResults.classList.add("cp-hidden");
         cityInput.value = "";
+        cityInput.focus();
+        cityStatus.textContent = "";
         refreshWeatherBtn.textContent = "Syncing…";
         refreshWeatherBtn.disabled = true;
-        try {
-          const updated = await browser.runtime.sendMessage({
-            type: "SET_LOCATION",
-            location: loc,
-          });
-          if (updated) {
-            currentState = updated;
-            renderAll();
-          }
-        } finally {
-          refreshWeatherBtn.textContent = "Refresh Weather Now";
-          refreshWeatherBtn.disabled = false;
-        }
+        await sendAction({ type: "SET_LOCATION", location: loc });
+        refreshWeatherBtn.textContent = "Refresh Weather Now";
+        refreshWeatherBtn.disabled = false;
       });
       cityResults.appendChild(btn);
     }
     cityResults.classList.remove("cp-hidden");
+    const count = response.results.length;
+    cityStatus.textContent = `${count} ${count === 1 ? "city" : "cities"} found. Choose one below.`;
+  } catch {
+    showError("City search failed. Please try again.");
   } finally {
     citySearchBtn.disabled = false;
     citySearchBtn.textContent = "Search";
@@ -450,37 +472,33 @@ citySearchForm.addEventListener("submit", async (event) => {
 });
 
 refreshWeatherBtn.addEventListener("click", async () => {
+  showError("");
+  if (currentState?.savedLocation && !(await requestLocationConsent())) {
+    showError(CONSENT_DECLINED);
+    return;
+  }
   refreshWeatherBtn.disabled = true;
   refreshWeatherBtn.textContent = "Refreshing…";
-  try {
-    const updated = await browser.runtime.sendMessage({ type: "REFRESH_WEATHER" });
-    if (updated) {
-      currentState = updated;
-      renderAll();
-    }
-  } finally {
-    refreshWeatherBtn.disabled = false;
-    refreshWeatherBtn.textContent = "Refresh Weather Now";
-  }
+  await sendAction({ type: "REFRESH_WEATHER" });
+  refreshWeatherBtn.disabled = false;
+  refreshWeatherBtn.textContent = "Refresh Weather Now";
 });
 
-resetBtn.addEventListener("click", async () => {
-  const updated = await browser.runtime.sendMessage({ type: "RESET_DEFAULT" });
-  if (updated) {
-    currentState = updated;
-    renderAll();
-  }
+resetBtn.addEventListener("click", () => {
+  showError("");
+  void sendAction({ type: "RESET_DEFAULT" });
 });
 
 clearLockBtn.addEventListener("click", async () => {
-  const updated = await browser.runtime.sendMessage({ type: "CLEAR_LOCK" });
-  if (updated) {
-    currentState = updated;
-    renderAll();
+  showError("");
+  if (currentState?.savedLocation) {
+    await requestLocationConsent();
   }
+  await sendAction({ type: "CLEAR_LOCK" });
 });
 
 async function init() {
+  buildPresetButtons();
   currentState = await browser.runtime.sendMessage({ type: "GET_STATE" });
   watchSystemAppearance(() => currentState?.appearanceMode || "auto");
   renderAll();

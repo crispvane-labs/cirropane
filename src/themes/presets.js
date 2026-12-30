@@ -182,9 +182,9 @@ export const WEATHER_PRESETS = Object.freeze({
     badge: "FOG",
     frame: "#5A6975",
     frameInactive: "#657582",
-    toolbar: "#6A7A87",
+    toolbar: "#596875",
     toolbarField: "#4C5A66",
-    tabSelected: "#768795",
+    tabSelected: "#647480",
     accent: "#F1F5F9",
     sidebar: "#52606C",
     ntpBackground: "#44515C",
@@ -266,9 +266,9 @@ export const WEATHER_PRESETS = Object.freeze({
     badge: "SNW",
     frame: "#4B6B8A",
     frameInactive: "#577898",
-    toolbar: "#5A7C9E",
+    toolbar: "#496A8A",
     toolbarField: "#3E5B78",
-    tabSelected: "#6689AC",
+    tabSelected: "#547696",
     accent: "#F8FAFC",
     sidebar: "#446380",
     ntpBackground: "#37526B",
@@ -294,9 +294,9 @@ export const WEATHER_PRESETS = Object.freeze({
     badge: "BLZ",
     frame: "#54697E",
     frameInactive: "#60768C",
-    toolbar: "#647B92",
+    toolbar: "#536A80",
     toolbarField: "#45586B",
-    tabSelected: "#7088A0",
+    tabSelected: "#5E758B",
     accent: "#FFFFFF",
     sidebar: "#4C6074",
     ntpBackground: "#3E5062",
@@ -324,7 +324,7 @@ export const WEATHER_PRESETS = Object.freeze({
     frameInactive: "#246D8A",
     toolbar: "#277494",
     toolbarField: "#164E66",
-    tabSelected: "#3082A3",
+    tabSelected: "#2A7897",
     accent: "#BAE6FD",
     sidebar: "#195670",
     ntpBackground: "#134459",
@@ -347,9 +347,18 @@ export const WEATHER_PRESETS = Object.freeze({
 });
 
 /**
+ * Check whether an ID is one of the 18 shipped static presets.
+ * @param {unknown} presetId
+ * @returns {boolean}
+ */
+export function isPresetId(presetId) {
+  return typeof presetId === "string" && Object.hasOwn(WEATHER_PRESETS, presetId);
+}
+
+/**
  * Retrieve a preset safely, falling back to clear-day.
  * @param {string} presetId
  */
 export function getPreset(presetId) {
-  return WEATHER_PRESETS[presetId] || WEATHER_PRESETS["clear-day"];
+  return isPresetId(presetId) ? WEATHER_PRESETS[presetId] : WEATHER_PRESETS["clear-day"];
 }

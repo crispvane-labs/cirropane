@@ -57,6 +57,30 @@ def blend_over(buf: bytearray, width: int, height: int, x: int, y: int, r: int, 
     buf[idx + 3] = 255
 
 
+# Firefox renders white tab titles directly over these banners, so every pixel keeps >= 4.5:1
+# contrast against #FFFFFF (WCAG 2.2 AA): relative luminance <= 1.05 / 4.55 - 0.05.
+MAX_LUMINANCE = 1.05 / 4.55 - 0.05
+LINEAR = [
+    c / 255.0 / 12.92 if c / 255.0 <= 0.03928 else ((c / 255.0 + 0.055) / 1.055) ** 2.4
+    for c in range(256)
+]
+
+
+def limit_luminance(buf: bytearray) -> None:
+    """Darken (preserving hue) any pixel too bright to sit behind white tab text."""
+    cache = {}
+    for i in range(0, len(buf), 4):
+        rgb = bytes(buf[i : i + 3])
+        if rgb not in cache:
+            r, g, b = rgb
+            scale = 1.0
+            while 0.2126 * LINEAR[r] + 0.7152 * LINEAR[g] + 0.0722 * LINEAR[b] > MAX_LUMINANCE:
+                scale -= 0.005
+                r, g, b = (int(c * scale) for c in rgb)
+            cache[rgb] = bytes((r, g, b))
+        buf[i : i + 3] = cache[rgb]
+
+
 def draw_disc(buf: bytearray, w: int, h: int, cx: float, cy: float, radius: float, color: tuple, max_alpha: float, soft: float = 0.0) -> None:
     r, g, b = color
     x0 = max(0, int(cx - radius - 2))
@@ -197,23 +221,23 @@ def generate_weather_banner(preset_id: str, width: int = 1200, height: int = 150
     """Generate a static, zero-animation atmospheric weather chrome background banner."""
     # Gradient definitions: (left_rgb, right_rgb, bottom_tint_rgb)
     palettes = {
-        "clear-day": ((22, 74, 138), (44, 128, 204), (86, 168, 232)),
+        "clear-day": ((22, 74, 138), (36, 108, 176), (48, 118, 184)),
         "clear-night": ((10, 16, 36), (18, 30, 66), (26, 42, 86)),
-        "partly-cloudy-day": ((38, 86, 140), (74, 126, 178), (112, 158, 202)),
+        "partly-cloudy-day": ((38, 86, 140), (58, 106, 158), (70, 116, 164)),
         "partly-cloudy-night": ((16, 24, 46), (28, 42, 74), (40, 56, 92)),
-        "overcast-day": ((74, 86, 100), (102, 114, 128), (122, 134, 148)),
+        "overcast-day": ((74, 86, 100), (92, 104, 118), (98, 110, 124)),
         "overcast-night": ((24, 29, 38), (38, 45, 58), (48, 56, 70)),
-        "fog-day": ((108, 122, 134), (144, 156, 166), (166, 176, 184)),
+        "fog-day": ((90, 105, 117), (98, 112, 124), (100, 114, 126)),
         "fog-night": ((30, 40, 48), (46, 58, 68), (58, 72, 82)),
         "rain-day": ((34, 58, 86), (52, 82, 116), (66, 98, 134)),
         "rain-night": ((14, 24, 40), (24, 40, 64), (32, 52, 80)),
         "thunderstorm-day": ((36, 38, 50), (54, 56, 72), (68, 68, 86)),
         "thunderstorm-night": ((14, 14, 26), (26, 24, 44), (36, 32, 58)),
-        "snow-day": ((94, 126, 158), (138, 168, 198), (168, 194, 218)),
+        "snow-day": ((75, 107, 138), (90, 118, 148), (94, 122, 150)),
         "snow-night": ((20, 34, 56), (34, 54, 84), (46, 70, 104)),
-        "blizzard-day": ((118, 138, 158), (162, 180, 198), (188, 204, 218)),
+        "blizzard-day": ((84, 105, 126), (94, 114, 134), (96, 116, 136)),
         "blizzard-night": ((24, 38, 56), (44, 62, 86), (58, 78, 104)),
-        "windy-day": ((28, 96, 124), (54, 136, 164), (82, 162, 188)),
+        "windy-day": ((28, 96, 124), (42, 114, 140), (46, 118, 144)),
         "windy-night": ((14, 34, 48), (24, 54, 72), (34, 70, 92)),
     }
 
@@ -340,6 +364,7 @@ def generate_weather_banner(preset_id: str, width: int = 1200, height: int = 150
             for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
                 draw_line(buf, width, height, x0, y0, x1, y1, 2.0, gust_col, alpha)
 
+    limit_luminance(buf)
     return bytes(buf)
 
 

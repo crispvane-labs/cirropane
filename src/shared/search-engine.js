@@ -1,36 +1,69 @@
 /**
  * Boolean & Search Operators Engine for CirroPane Search Help.
  * Supports:
- * - Core Boolean: AND, OR, NOT / AND NOT, shorthand -term exclusion
+ * - Core Boolean: AND, OR, NOT / AND NOT, shorthand -term / -(...) / -"..." / -section:
  * - Nesting / Grouping: (...)
- * - Exact Phrase: "..."
- * - Truncation & Wildcards: * (0+ word chars), ? and # (single word char)
- * - Proximity: NEAR/n and W/n (within n words)
+ * - Exact Phrase: "..." (including curly quotes)
+ * - Truncation & Wildcards: * (0+ word chars), ? and # (single word char) via linear O(W*P) matcher
+ * - Proximity: NEAR/n and W/n (terms or phrases within n words)
  * - Field / Scope Qualifier: section:<slug>
+ * Malformed or operator-only queries safely return no matches without throwing.
  */
 
 const MAX_QUERY_LENGTH = 256;
 
-function escapeRegex(str) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function wildcardToRegexPattern(term) {
-  let out = "";
-  for (const ch of term) {
+/**
+ * Linear-time wildcard matcher (zero ReDoS backtracking risk).
+ */
+function wildcardMatch(pattern, word) {
+  let p = 0;
+  let w = 0;
+  let starAt = -1;
+  let resumeAt = 0;
+  while (w < word.length) {
+    const ch = pattern[p];
     if (ch === "*") {
-      out += "[a-z0-9_-]*";
-    } else if (ch === "?" || ch === "#") {
-      out += "[a-z0-9_-]";
+      starAt = p;
+      resumeAt = w;
+      p += 1;
+    } else if (ch !== undefined && (ch === word[w] || ch === "?" || ch === "#")) {
+      p += 1;
+      w += 1;
+    } else if (starAt >= 0) {
+      resumeAt += 1;
+      w = resumeAt;
+      p = starAt + 1;
     } else {
-      out += escapeRegex(ch);
+      return false;
     }
   }
-  return out;
+  while (pattern[p] === "*") p += 1;
+  return p === pattern.length;
+}
+
+function splitWords(text, keepWildcards = false) {
+  return text.match(keepWildcards ? /[a-z0-9_*?#-]+/g : /[a-z0-9_-]+/g) || [];
+}
+
+/** Allow hyphenated terms like "open-meteo" to match "open-meteo", "open", and "meteo". */
+function expandHyphenated(words) {
+  const out = new Set(words);
+  for (const word of words) {
+    const parts = word.split("-").filter(Boolean).slice(0, 8);
+    for (let from = 0; from < parts.length; from += 1) {
+      for (let to = from + 1; to <= parts.length; to += 1) {
+        out.add(parts.slice(from, to).join("-"));
+      }
+    }
+  }
+  return [...out];
 }
 
 function tokenizeQuery(rawQuery) {
-  const input = String(rawQuery || "").slice(0, MAX_QUERY_LENGTH).trim();
+  const input = String(rawQuery || "")
+    .slice(0, MAX_QUERY_LENGTH)
+    .replace(/[\u201C\u201D]/g, '"')
+    .trim();
   const tokens = [];
   let i = 0;
 
@@ -58,15 +91,26 @@ function tokenizeQuery(rawQuery) {
       while (end < input.length && input[end] !== '"') {
         end += 1;
       }
-      const phrase = input.slice(i + 1, end).trim().toLowerCase();
-      if (phrase) {
+      if (end >= input.length) {
+        tokens.push({ type: "INVALID" });
+        break;
+      }
+      const phrase = input.slice(i + 1, end).trim().toLowerCase().replace(/\s+/g, " ");
+      if (!phrase) {
+        tokens.push({ type: "INVALID" });
+      } else {
         tokens.push({ type: "PHRASE", value: phrase });
       }
-      i = end < input.length ? end + 1 : input.length;
+      i = end + 1;
       continue;
     }
 
-    // Read word/operator token
+    if (ch === "-" && i + 1 < input.length && !/[\s)]/.test(input[i + 1])) {
+      tokens.push({ type: "NOT" });
+      i += 1;
+      continue;
+    }
+
     let end = i;
     while (end < input.length && !/[\s()"]/.test(input[end])) {
       end += 1;
@@ -83,9 +127,6 @@ function tokenizeQuery(rawQuery) {
     } else if (/^(NEAR|W)\/\d+$/i.test(rawWord)) {
       const distance = Math.max(0, Math.min(50, Number(rawWord.split("/")[1]) || 0));
       tokens.push({ type: "NEAR", distance });
-    } else if (rawWord.startsWith("-") && rawWord.length > 1) {
-      tokens.push({ type: "NOT" });
-      tokens.push({ type: "TERM", value: rawWord.slice(1).toLowerCase() });
     } else if (/^section:[a-z0-9-]+$/i.test(rawWord)) {
       tokens.push({ type: "FIELD_SECTION", value: rawWord.slice(8).toLowerCase() });
     } else {
@@ -98,40 +139,33 @@ function tokenizeQuery(rawQuery) {
   return tokens;
 }
 
-function matchTermInText(term, normalizedText) {
-  if (!term) return true;
-  if (term.includes("*") || term.includes("?") || term.includes("#")) {
-    const pattern = `\\b${wildcardToRegexPattern(term)}\\b`;
-    try {
-      return new RegExp(pattern, "i").test(normalizedText);
-    } catch {
-      return normalizedText.includes(term.replace(/[*?#]/g, ""));
+function findSequence(patterns, words) {
+  const hits = [];
+  for (let start = 0; start + patterns.length <= words.length; start += 1) {
+    if (patterns.every((pattern, offset) => wildcardMatch(pattern, words[start + offset]))) {
+      hits.push({ start, end: start + patterns.length - 1 });
     }
   }
-  return normalizedText.includes(term);
+  return hits;
 }
 
-function matchProximity(leftTerm, rightTerm, maxDistance, words) {
-  if (!leftTerm || !rightTerm || !words.length) return false;
-  const leftRe = new RegExp(`^${wildcardToRegexPattern(leftTerm)}$`, "i");
-  const rightRe = new RegExp(`^${wildcardToRegexPattern(rightTerm)}$`, "i");
-
-  const leftPositions = [];
-  const rightPositions = [];
-
-  for (let idx = 0; idx < words.length; idx += 1) {
-    if (leftRe.test(words[idx])) leftPositions.push(idx);
-    if (rightRe.test(words[idx])) rightPositions.push(idx);
+function matchTermInText(term, ctx) {
+  if (!/[*?#]/.test(term)) return ctx.normalizedText.includes(term);
+  const patterns = splitWords(term, true);
+  if (patterns.length === 1) {
+    return ctx.searchableWords.some((word) => wildcardMatch(patterns[0], word));
   }
+  return findSequence(patterns, ctx.words).length > 0;
+}
 
-  for (const lp of leftPositions) {
-    for (const rp of rightPositions) {
-      if (Math.abs(lp - rp) <= maxDistance + 1) {
-        return true;
-      }
-    }
-  }
-  return false;
+function matchProximity(left, right, maxDistance, words) {
+  const leftPatterns = splitWords(left, true);
+  const rightPatterns = splitWords(right, true);
+  if (!leftPatterns.length || !rightPatterns.length) return false;
+  const rightHits = findSequence(rightPatterns, words);
+  return findSequence(leftPatterns, words).some((l) =>
+    rightHits.some((r) => Math.max(r.start - l.end, l.start - r.end) - 1 <= maxDistance)
+  );
 }
 
 /**
@@ -145,6 +179,14 @@ export function compileSearchMatcher(rawQuery) {
     return () => true;
   }
 
+  let invalid = tokens.some((tok) => tok.type === "INVALID");
+  const hasOperand = tokens.some(
+    (tok) => tok.type === "TERM" || tok.type === "PHRASE" || tok.type === "FIELD_SECTION"
+  );
+  if (!hasOperand) {
+    return () => false;
+  }
+
   let pos = 0;
   const peek = () => tokens[pos] || null;
   const consume = () => tokens[pos++] || null;
@@ -153,6 +195,10 @@ export function compileSearchMatcher(rawQuery) {
     let left = parseAnd();
     while (peek()?.type === "OR") {
       consume();
+      if (!peek() || peek().type === "OR" || peek().type === "RPAREN") {
+        invalid = true;
+        return () => false;
+      }
       const right = parseAnd();
       const prevLeft = left;
       left = (ctx) => prevLeft(ctx) || right(ctx);
@@ -165,6 +211,10 @@ export function compileSearchMatcher(rawQuery) {
     while (peek() && peek().type !== "OR" && peek().type !== "RPAREN") {
       if (peek().type === "AND") {
         consume();
+        if (!peek() || peek().type === "AND" || peek().type === "OR" || peek().type === "RPAREN") {
+          invalid = true;
+          return () => false;
+        }
       }
       const right = parseNot();
       const prevLeft = left;
@@ -176,6 +226,10 @@ export function compileSearchMatcher(rawQuery) {
   function parseNot() {
     if (peek()?.type === "NOT") {
       consume();
+      if (!peek() || peek().type === "OR" || peek().type === "AND" || peek().type === "RPAREN") {
+        invalid = true;
+        return () => false;
+      }
       const operand = parseNot();
       return (ctx) => !operand(ctx);
     }
@@ -185,22 +239,23 @@ export function compileSearchMatcher(rawQuery) {
   function parsePrimary() {
     const tok = peek();
     if (!tok) {
-      return () => true;
+      invalid = true;
+      return () => false;
     }
 
     if (tok.type === "LPAREN") {
       consume();
+      if (!peek() || peek().type === "RPAREN") {
+        invalid = true;
+        return () => false;
+      }
       const inner = parseOr();
       if (peek()?.type === "RPAREN") {
         consume();
+      } else {
+        invalid = true;
       }
       return inner;
-    }
-
-    if (tok.type === "PHRASE") {
-      consume();
-      const phrase = tok.value;
-      return (ctx) => ctx.normalizedText.includes(phrase);
     }
 
     if (tok.type === "FIELD_SECTION") {
@@ -209,37 +264,44 @@ export function compileSearchMatcher(rawQuery) {
       return (ctx) => ctx.sectionId.includes(slug) || ctx.titleLower.includes(slug);
     }
 
-    if (tok.type === "TERM") {
+    if (tok.type === "TERM" || tok.type === "PHRASE") {
       consume();
-      const leftVal = tok.value;
       if (peek()?.type === "NEAR") {
-        const nearTok = consume();
+        const { distance } = consume();
         const rightTok = peek();
-        if (rightTok && rightTok.type === "TERM") {
+        if (rightTok && (rightTok.type === "TERM" || rightTok.type === "PHRASE")) {
           consume();
+          const leftVal = tok.value;
           const rightVal = rightTok.value;
-          const dist = nearTok.distance;
-          return (ctx) => matchProximity(leftVal, rightVal, dist, ctx.words);
+          return (ctx) => matchProximity(leftVal, rightVal, distance, ctx.words);
         }
+        invalid = true;
+        return () => false;
       }
-      return (ctx) => matchTermInText(leftVal, ctx.normalizedText);
+      return tok.type === "PHRASE"
+        ? (ctx) => ctx.normalizedText.includes(tok.value)
+        : (ctx) => matchTermInText(tok.value, ctx);
     }
 
-    // Skip stray unmatched token cleanly
+    invalid = true;
     consume();
-    return () => true;
+    return () => false;
   }
 
   const evaluator = parseOr();
+  if (pos !== tokens.length || invalid) {
+    return () => false;
+  }
 
   return (doc) => {
-    const combined = `${doc.title}\n${doc.body}`.toLowerCase();
-    const words = combined.match(/[a-z0-9_-]+/g) || [];
+    const combined = `${doc.title}\n${doc.body}`.toLowerCase().replace(/\s+/g, " ");
+    const words = splitWords(combined);
     return evaluator({
       sectionId: doc.id.toLowerCase(),
       titleLower: doc.title.toLowerCase(),
       normalizedText: combined,
       words,
+      searchableWords: expandHyphenated(words),
     });
   };
 }

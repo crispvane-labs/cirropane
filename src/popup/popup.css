@@ -33,7 +33,7 @@ html,
 body {
   margin: 0;
   padding: 0;
-  width: 440px;
+  width: min(440px, 100vw);
   max-height: 580px;
   background-color: var(--bg);
   color: var(--fg);
@@ -66,6 +66,7 @@ body {
 
 .cp-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -258,7 +259,18 @@ body {
   border: 2px solid var(--btn-active-border);
 }
 
-.cp-btn:focus-visible {
+.cp-btn:focus-visible,
+.cp-link:focus-visible {
   outline: 3px solid var(--fg);
   outline-offset: 2px;
+}
+
+.cp-status-live:empty {
+  display: none;
+}
+
+.cp-link {
+  color: var(--fg);
+  font-weight: 700;
+  text-decoration: underline;
 }

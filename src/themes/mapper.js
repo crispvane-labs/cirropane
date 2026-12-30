@@ -13,7 +13,8 @@ export const HIGH_WIND_THRESHOLD_KMH = 40;
 export function mapWeatherToPresetId({ weatherCode, windSpeedKmh = 0, isDay = true }) {
   const suffix = isDay ? "day" : "night";
   const code = Number(weatherCode);
-  const wind = Number(windSpeedKmh) || 0;
+  const numericWind = Number(windSpeedKmh);
+  const wind = Number.isFinite(numericWind) && numericWind > 0 ? numericWind : 0;
 
   // Thunderstorm (95, 96, 99)
   if (code === 95 || code === 96 || code === 99) {

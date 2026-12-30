@@ -1,7 +1,8 @@
 /**
- * CirroPane Settings Controller (Feature Slice 5).
+ * CirroPane Settings Controller (v1.0.0).
  * Implements Switch Light/Dark modes (Light/Dark/Auto), unassigned-by-default Shortcut Mapping
- * via browser.commands.update()/reset(), refresh interval sync, and persistent settings memory.
+ * via browser.commands.update()/reset() with focus preservation, refresh interval sync,
+ * and persistent settings memory.
  */
 
 import { applyAppearanceMode, watchSystemAppearance } from "../shared/appearance.js";
@@ -60,7 +61,6 @@ function formatKeyEventToFirefoxShortcut(event) {
   if (event.altKey) modifiers.push("Alt");
   if (event.shiftKey) modifiers.push("Shift");
 
-  // Firefox requires at least one primary modifier (Ctrl, Alt, Command, MacCtrl)
   const hasPrimaryModifier = modifiers.some((m) => m !== "Shift");
   if (!hasPrimaryModifier) {
     return { error: "Include a primary modifier key (Alt, Ctrl, or Command) with your shortcut." };
@@ -121,7 +121,11 @@ function renderSyncSummary() {
   setButtonLabelWithTick(resetThemeBtn, "Reset to Firefox Default Theme", !enabled);
 }
 
+/** Rebuild rows while preserving keyboard focus (WCAG 2.4.3). */
 function renderShortcuts() {
+  const focused = shortcutList.contains(document.activeElement)
+    ? { ...document.activeElement.dataset }
+    : null;
   shortcutList.replaceChildren();
 
   for (const cmd of commandsList) {
@@ -137,6 +141,7 @@ function renderShortcuts() {
 
     const title = document.createElement("p");
     title.className = "cp-label";
+    title.id = `shortcut-title-${cmd.name}`;
     title.textContent = cmd.description || cmd.name;
 
     const current = document.createElement("p");
@@ -153,6 +158,9 @@ function renderShortcuts() {
     const assignBtn = document.createElement("button");
     assignBtn.type = "button";
     assignBtn.className = "cp-btn";
+    assignBtn.dataset.command = cmd.name;
+    assignBtn.dataset.role = "assign";
+    assignBtn.setAttribute("aria-describedby", title.id);
     const isListening = listeningCommandName === cmd.name;
     setButtonLabelWithTick(
       assignBtn,
@@ -173,6 +181,9 @@ function renderShortcuts() {
     const clearBtn = document.createElement("button");
     clearBtn.type = "button";
     clearBtn.className = "cp-btn";
+    clearBtn.dataset.command = cmd.name;
+    clearBtn.dataset.role = "clear";
+    clearBtn.setAttribute("aria-describedby", title.id);
     clearBtn.textContent = "Clear Shortcut";
     clearBtn.disabled = !cmd.shortcut;
     clearBtn.addEventListener("click", async () => {
@@ -185,6 +196,10 @@ function renderShortcuts() {
     actions.append(assignBtn, clearBtn);
     row.append(info, actions);
     shortcutList.appendChild(row);
+
+    if (focused?.command === cmd.name) {
+      (focused.role === "clear" && !clearBtn.disabled ? clearBtn : assignBtn).focus();
+    }
   }
 }
 
@@ -225,7 +240,7 @@ window.addEventListener("keydown", async (event) => {
   }
 
   const parsed = formatKeyEventToFirefoxShortcut(event);
-  if (!parsed) return; // Modifier-only keydown; keep waiting for main key
+  if (!parsed) return;
 
   if (parsed.error) {
     showShortcutStatus(parsed.error);
@@ -294,9 +309,11 @@ resetThemeBtn.addEventListener("click", async () => {
 
 resetAllBtn.addEventListener("click", () => {
   resetConfirmBox.classList.remove("cp-hidden");
+  resetConfirmBox.focus();
 });
 
 cancelResetAllBtn.addEventListener("click", () => {
+  resetAllBtn.focus();
   resetConfirmBox.classList.add("cp-hidden");
 });
 
@@ -308,11 +325,15 @@ confirmResetAllBtn.addEventListener("click", async () => {
     }
   }
   try {
-    await browser.permissions.remove({ permissions: ["geolocation"] });
+    await browser.permissions.remove({
+      permissions: ["geolocation"],
+      data_collection: ["locationInfo"],
+    });
   } catch {
     // Ignore if not granted
   }
   const updated = await browser.runtime.sendMessage({ type: "RESET_ALL_SETTINGS" });
+  resetAllBtn.focus();
   resetConfirmBox.classList.add("cp-hidden");
   if (updated) {
     currentState = updated;
