@@ -48,6 +48,28 @@
       <p id="weatherSummary" class="cp-status-sub">No city selected yet.</p>
       <p id="weatherError" class="cp-status-error cp-hidden" role="alert"></p>
 
+      <div class="cp-row" role="group" aria-label="Location source mode">
+        <button id="modeManualBtn" type="button" class="cp-btn">Manual City</button>
+        <button id="modeGpsBtn" type="button" class="cp-btn">Device Location (GPS)</button>
+      </div>
+
+      <div id="gpsConsentBox" class="cp-consent-box cp-hidden" role="region" aria-label="Device Location Privacy Consent">
+        <p class="cp-status-label">Device Location Consent</p>
+        <p class="cp-status-sub">
+          CirroPane asks Firefox for your device location, rounds coordinates to 0.01° (~1.1 km),
+          and sends only those coarse coordinates to Open-Meteo for live weather. Nothing is stored on any server.
+        </p>
+        <div class="cp-row">
+          <button id="confirmGpsBtn" type="button" class="cp-btn">Allow Device Location</button>
+          <button id="cancelGpsBtn" type="button" class="cp-btn">Cancel</button>
+        </div>
+      </div>
+
+      <div id="gpsControls" class="cp-action-row cp-hidden">
+        <button id="updateGpsBtn" type="button" class="cp-btn">Update Device Location Now</button>
+        <button id="revokeGpsBtn" type="button" class="cp-btn">Revoke GPS Permission</button>
+      </div>
+
       <form id="citySearchForm" class="cp-search-row">
         <label for="cityInput" class="cp-sr-only">Search city name</label>
         <input

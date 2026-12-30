@@ -1,7 +1,8 @@
 /**
- * CirroPane Popup Controller (Feature Slice 3).
- * Accessible monochrome UI with Open-Meteo manual city search, live weather sync,
- * configurable polling intervals, manual weather preview/lock, and Light/Dark/Auto modes.
+ * CirroPane Popup Controller (Feature Slice 4).
+ * Accessible monochrome UI with opt-in Device GPS (0.01° rounding + explicit consent),
+ * Open-Meteo manual city search, live weather sync, polling intervals, manual preview/lock,
+ * and Light/Dark/Auto modes.
  */
 
 import { applyAppearanceMode, watchSystemAppearance } from "../shared/appearance.js";
@@ -15,6 +16,14 @@ const resetBtn = document.getElementById("resetBtn");
 const clearLockBtn = document.getElementById("clearLockBtn");
 const weatherSummary = document.getElementById("weatherSummary");
 const weatherError = document.getElementById("weatherError");
+const modeManualBtn = document.getElementById("modeManualBtn");
+const modeGpsBtn = document.getElementById("modeGpsBtn");
+const gpsConsentBox = document.getElementById("gpsConsentBox");
+const confirmGpsBtn = document.getElementById("confirmGpsBtn");
+const cancelGpsBtn = document.getElementById("cancelGpsBtn");
+const gpsControls = document.getElementById("gpsControls");
+const updateGpsBtn = document.getElementById("updateGpsBtn");
+const revokeGpsBtn = document.getElementById("revokeGpsBtn");
 const citySearchForm = document.getElementById("citySearchForm");
 const cityInput = document.getElementById("cityInput");
 const citySearchBtn = document.getElementById("citySearchBtn");
@@ -35,8 +44,15 @@ function setButtonLabelWithTick(button, baseLabel, isActive) {
   button.setAttribute("aria-pressed", String(isActive));
 }
 
+function roundToCoarseCoord(value) {
+  return Math.round(Number(value) * 100) / 100;
+}
+
 function formatLocationLabel(loc) {
   if (!loc || !loc.name) return "";
+  if (loc.name === "Device Location") {
+    return `Device Location (${loc.latitude}, ${loc.longitude})`;
+  }
   const parts = [loc.name];
   if (loc.admin1 && loc.admin1 !== loc.name) parts.push(loc.admin1);
   if (loc.country) parts.push(loc.country);
@@ -58,6 +74,71 @@ function showError(message) {
   }
   weatherError.textContent = message;
   weatherError.classList.remove("cp-hidden");
+}
+
+function getCurrentPositionPromise() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("Geolocation is unavailable in this browser environment."));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => resolve(position),
+      (err) => {
+        if (err && err.code === 1) {
+          reject(new Error("Device location was denied by Firefox or macOS Location Services."));
+        } else if (err && err.code === 2) {
+          reject(new Error("Device location is currently unavailable. Check macOS Privacy & Security → Location Services → Firefox."));
+        } else if (err && err.code === 3) {
+          reject(new Error("Device location timed out. Try again or use Manual City search."));
+        } else {
+          reject(new Error("Could not read device location. You can continue using Manual City search."));
+        }
+      },
+      {
+        enableHighAccuracy: false,
+        timeout: 12000,
+        maximumAge: 300000,
+      }
+    );
+  });
+}
+
+async function requestAndSyncGpsLocation(triggerButton, idleLabel) {
+  showError("");
+  triggerButton.disabled = true;
+  triggerButton.textContent = "Locating…";
+
+  try {
+    // Must be called directly inside a user gesture handler in Firefox MV3
+    const granted = await browser.permissions.request({ permissions: ["geolocation"] });
+    if (!granted) {
+      gpsConsentBox.classList.add("cp-hidden");
+      showError("Location permission was declined. CirroPane will keep using Manual City mode.");
+      return;
+    }
+
+    const pos = await getCurrentPositionPromise();
+    const lat = roundToCoarseCoord(pos.coords.latitude);
+    const lon = roundToCoarseCoord(pos.coords.longitude);
+
+    gpsConsentBox.classList.add("cp-hidden");
+    const updated = await browser.runtime.sendMessage({
+      type: "SET_GPS_LOCATION",
+      latitude: lat,
+      longitude: lon,
+    });
+    if (updated) {
+      currentState = updated;
+      renderAll();
+    }
+  } catch (err) {
+    showError(err instanceof Error ? err.message : "Could not read device location.");
+  } finally {
+    triggerButton.disabled = false;
+    triggerButton.textContent = idleLabel;
+    renderLocationModeUI();
+  }
 }
 
 function renderAppearanceButtons() {
@@ -93,6 +174,17 @@ function renderIntervalButtons() {
   }
 }
 
+function renderLocationModeUI() {
+  const isGps = currentState?.locationMode === "gps";
+  setButtonLabelWithTick(modeManualBtn, "Manual City", !isGps);
+  setButtonLabelWithTick(modeGpsBtn, "Device Location (GPS)", isGps);
+  gpsControls.classList.toggle("cp-hidden", !isGps);
+  citySearchForm.classList.toggle("cp-hidden", isGps);
+  if (isGps) {
+    cityResults.classList.add("cp-hidden");
+  }
+}
+
 function renderStatus() {
   const enabled = Boolean(currentState?.enabled);
   const lockedId = currentState?.lockedPresetId || null;
@@ -110,7 +202,8 @@ function renderStatus() {
     if (lockedId) {
       activeThemeMode.textContent = "Mode: Manual Lock (static image)";
     } else if (hasLocation) {
-      activeThemeMode.textContent = "Mode: Live Weather Auto-Sync (static image)";
+      const sourceText = currentState?.locationMode === "gps" ? "Device GPS" : "Manual City";
+      activeThemeMode.textContent = `Mode: Live Auto-Sync via ${sourceText} (static image)`;
     } else {
       activeThemeMode.textContent = "Mode: Active (static image)";
     }
@@ -125,14 +218,14 @@ function renderWeatherSummary() {
   const updatedAt = formatUpdatedTime(currentState?.lastUpdatedAt);
 
   if (!loc) {
-    weatherSummary.textContent = "No city selected yet. Search a city below to sync live weather.";
+    weatherSummary.textContent = "No location selected yet. Search a city or enable Device Location below.";
   } else if (summary) {
     const locLabel = formatLocationLabel(loc);
     const resolvedPreset = getPreset(summary.resolvedPresetId);
     const timePart = updatedAt ? ` · Updated ${updatedAt}` : "";
     weatherSummary.textContent = `${locLabel}: ${summary.temperatureC}°C, wind ${summary.windSpeedKmh} km/h (${resolvedPreset.label})${timePart}`;
   } else {
-    weatherSummary.textContent = `City: ${formatLocationLabel(loc)} (waiting for first sync)`;
+    weatherSummary.textContent = `Location: ${formatLocationLabel(loc)} (waiting for first sync)`;
   }
 
   showError(currentState?.lastSyncError || "");
@@ -177,6 +270,7 @@ function renderAll() {
   renderAppearanceButtons();
   renderFilterButtons();
   renderIntervalButtons();
+  renderLocationModeUI();
   renderStatus();
   renderWeatherSummary();
   renderPresets();
@@ -186,6 +280,52 @@ gearBtn.addEventListener("click", () => {
   const isNowOpen = quickSettings.classList.toggle("cp-hidden") === false;
   gearBtn.classList.toggle("is-active", isNowOpen);
   gearBtn.setAttribute("aria-expanded", String(isNowOpen));
+});
+
+modeManualBtn.addEventListener("click", async () => {
+  gpsConsentBox.classList.add("cp-hidden");
+  showError("");
+  const updated = await browser.runtime.sendMessage({ type: "SWITCH_TO_MANUAL" });
+  if (updated) {
+    currentState = updated;
+    renderAll();
+  }
+});
+
+modeGpsBtn.addEventListener("click", () => {
+  showError("");
+  if (currentState?.gpsConsentGranted) {
+    void requestAndSyncGpsLocation(modeGpsBtn, "Device Location (GPS)");
+  } else {
+    gpsConsentBox.classList.remove("cp-hidden");
+  }
+});
+
+confirmGpsBtn.addEventListener("click", () => {
+  void requestAndSyncGpsLocation(confirmGpsBtn, "Allow Device Location");
+});
+
+cancelGpsBtn.addEventListener("click", () => {
+  gpsConsentBox.classList.add("cp-hidden");
+});
+
+updateGpsBtn.addEventListener("click", () => {
+  void requestAndSyncGpsLocation(updateGpsBtn, "Update Device Location Now");
+});
+
+revokeGpsBtn.addEventListener("click", async () => {
+  showError("");
+  try {
+    await browser.permissions.remove({ permissions: ["geolocation"] });
+  } catch {
+    // Ignore if already revoked
+  }
+  gpsConsentBox.classList.add("cp-hidden");
+  const updated = await browser.runtime.sendMessage({ type: "REVOKE_GPS" });
+  if (updated) {
+    currentState = updated;
+    renderAll();
+  }
 });
 
 for (const btn of modeButtons) {

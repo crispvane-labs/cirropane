@@ -250,11 +250,81 @@ browser.runtime.onMessage.addListener((message, sender) => {
         enabled: true,
         locationMode: "manual",
         savedLocation: sanitized,
+        manualLocationBackup: sanitized,
         lockedPresetId: null,
         lastSyncError: null,
       });
       await scheduleWeatherAlarm(updated.refreshIntervalMinutes);
       return syncWeatherNow({ forceThemeUpdate: true });
+    })();
+  }
+
+  if (
+    message.type === "SET_GPS_LOCATION" &&
+    Number.isFinite(Number(message.latitude)) &&
+    Number.isFinite(Number(message.longitude))
+  ) {
+    return (async () => {
+      const lat = roundCoordinate(message.latitude);
+      const lon = roundCoordinate(message.longitude);
+      const current = await loadSettings();
+      const backup =
+        current.locationMode === "manual" && current.savedLocation
+          ? current.savedLocation
+          : current.manualLocationBackup;
+
+      const gpsLocation = {
+        name: "Device Location",
+        admin1: "",
+        country: `${lat}, ${lon}`,
+        latitude: lat,
+        longitude: lon,
+      };
+
+      const updated = await saveSettings({
+        enabled: true,
+        locationMode: "gps",
+        gpsConsentGranted: true,
+        savedLocation: gpsLocation,
+        manualLocationBackup: backup || null,
+        lockedPresetId: null,
+        lastSyncError: null,
+      });
+      await scheduleWeatherAlarm(updated.refreshIntervalMinutes);
+      return syncWeatherNow({ forceThemeUpdate: true });
+    })();
+  }
+
+  if (message.type === "SWITCH_TO_MANUAL") {
+    return (async () => {
+      const current = await loadSettings();
+      const restored = current.manualLocationBackup || (current.locationMode === "manual" ? current.savedLocation : null);
+      const updated = await saveSettings({
+        locationMode: "manual",
+        savedLocation: restored,
+        lastSyncError: null,
+      });
+      if (updated.savedLocation && updated.enabled && !updated.lockedPresetId) {
+        return syncWeatherNow({ forceThemeUpdate: true });
+      }
+      return updated;
+    })();
+  }
+
+  if (message.type === "REVOKE_GPS") {
+    return (async () => {
+      const current = await loadSettings();
+      const restored = current.manualLocationBackup || null;
+      const updated = await saveSettings({
+        locationMode: "manual",
+        gpsConsentGranted: false,
+        savedLocation: restored,
+        lastSyncError: null,
+      });
+      if (updated.savedLocation && updated.enabled && !updated.lockedPresetId) {
+        return syncWeatherNow({ forceThemeUpdate: true });
+      }
+      return updated;
     })();
   }
 

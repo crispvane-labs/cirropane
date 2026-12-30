@@ -11,7 +11,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   lockedPresetId: null,
   appearanceMode: "auto", // "light" | "dark" | "auto"
   locationMode: "manual", // "manual" | "gps"
-  savedLocation: null, // { name, country, latitude, longitude }
+  gpsConsentGranted: false,
+  savedLocation: null, // { name, admin1, country, latitude, longitude }
+  manualLocationBackup: null,
   refreshIntervalMinutes: 30,
   lastUpdatedAt: null,
   lastWeatherSummary: null,
