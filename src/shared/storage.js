@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   refreshIntervalMinutes: 30,
   lastUpdatedAt: null,
   lastWeatherSummary: null,
+  lastSyncError: null,
 });
 
 /**

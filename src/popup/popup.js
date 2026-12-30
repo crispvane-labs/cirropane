@@ -1,7 +1,7 @@
 /**
- * CirroPane Popup Controller (Feature Slice 2).
- * Accessible monochrome UI with instant static-image preview/lock, Day/Night filter,
- * Reset to Firefox Default, and top-right gear button for Light/Dark/Auto modes.
+ * CirroPane Popup Controller (Feature Slice 3).
+ * Accessible monochrome UI with Open-Meteo manual city search, live weather sync,
+ * configurable polling intervals, manual weather preview/lock, and Light/Dark/Auto modes.
  */
 
 import { applyAppearanceMode, watchSystemAppearance } from "../shared/appearance.js";
@@ -13,9 +13,17 @@ const activeThemeName = document.getElementById("activeThemeName");
 const activeThemeMode = document.getElementById("activeThemeMode");
 const resetBtn = document.getElementById("resetBtn");
 const clearLockBtn = document.getElementById("clearLockBtn");
+const weatherSummary = document.getElementById("weatherSummary");
+const weatherError = document.getElementById("weatherError");
+const citySearchForm = document.getElementById("citySearchForm");
+const cityInput = document.getElementById("cityInput");
+const citySearchBtn = document.getElementById("citySearchBtn");
+const cityResults = document.getElementById("cityResults");
+const refreshWeatherBtn = document.getElementById("refreshWeatherBtn");
 const presetList = document.getElementById("presetList");
 const modeButtons = Array.from(document.querySelectorAll(".cp-mode-btn"));
 const filterButtons = Array.from(document.querySelectorAll(".cp-filter-btn"));
+const intervalButtons = Array.from(document.querySelectorAll(".cp-interval-btn"));
 
 let currentState = null;
 let currentFilter = "all"; // "all" | "day" | "night"
@@ -25,6 +33,31 @@ function setButtonLabelWithTick(button, baseLabel, isActive) {
   button.textContent = isActive ? `✓ ${cleanLabel}` : cleanLabel;
   button.classList.toggle("is-active", isActive);
   button.setAttribute("aria-pressed", String(isActive));
+}
+
+function formatLocationLabel(loc) {
+  if (!loc || !loc.name) return "";
+  const parts = [loc.name];
+  if (loc.admin1 && loc.admin1 !== loc.name) parts.push(loc.admin1);
+  if (loc.country) parts.push(loc.country);
+  return parts.join(", ");
+}
+
+function formatUpdatedTime(isoString) {
+  if (!isoString) return "";
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function showError(message) {
+  if (!message) {
+    weatherError.textContent = "";
+    weatherError.classList.add("cp-hidden");
+    return;
+  }
+  weatherError.textContent = message;
+  weatherError.classList.remove("cp-hidden");
 }
 
 function renderAppearanceButtons() {
@@ -52,10 +85,19 @@ function renderFilterButtons() {
   }
 }
 
+function renderIntervalButtons() {
+  const currentInterval = Number(currentState?.refreshIntervalMinutes) || 30;
+  for (const btn of intervalButtons) {
+    const minutes = Number(btn.dataset.minutes);
+    setButtonLabelWithTick(btn, `${minutes} min`, currentInterval === minutes);
+  }
+}
+
 function renderStatus() {
   const enabled = Boolean(currentState?.enabled);
   const lockedId = currentState?.lockedPresetId || null;
   const activeId = currentState?.activePresetId || "clear-day";
+  const hasLocation = Boolean(currentState?.savedLocation);
 
   if (!enabled) {
     activeThemeName.textContent = "Default Firefox Theme";
@@ -65,12 +107,35 @@ function renderStatus() {
   } else {
     const preset = getPreset(lockedId || activeId);
     activeThemeName.textContent = preset.label;
-    activeThemeMode.textContent = lockedId
-      ? "Mode: Manual Lock (static image)"
-      : "Mode: Active (static image)";
+    if (lockedId) {
+      activeThemeMode.textContent = "Mode: Manual Lock (static image)";
+    } else if (hasLocation) {
+      activeThemeMode.textContent = "Mode: Live Weather Auto-Sync (static image)";
+    } else {
+      activeThemeMode.textContent = "Mode: Active (static image)";
+    }
     setButtonLabelWithTick(resetBtn, "Reset to Firefox Default", false);
     clearLockBtn.classList.toggle("cp-hidden", !lockedId);
   }
+}
+
+function renderWeatherSummary() {
+  const loc = currentState?.savedLocation;
+  const summary = currentState?.lastWeatherSummary;
+  const updatedAt = formatUpdatedTime(currentState?.lastUpdatedAt);
+
+  if (!loc) {
+    weatherSummary.textContent = "No city selected yet. Search a city below to sync live weather.";
+  } else if (summary) {
+    const locLabel = formatLocationLabel(loc);
+    const resolvedPreset = getPreset(summary.resolvedPresetId);
+    const timePart = updatedAt ? ` · Updated ${updatedAt}` : "";
+    weatherSummary.textContent = `${locLabel}: ${summary.temperatureC}°C, wind ${summary.windSpeedKmh} km/h (${resolvedPreset.label})${timePart}`;
+  } else {
+    weatherSummary.textContent = `City: ${formatLocationLabel(loc)} (waiting for first sync)`;
+  }
+
+  showError(currentState?.lastSyncError || "");
 }
 
 function renderPresets() {
@@ -111,7 +176,9 @@ function renderAll() {
   applyAppearanceMode(currentState?.appearanceMode || "auto");
   renderAppearanceButtons();
   renderFilterButtons();
+  renderIntervalButtons();
   renderStatus();
+  renderWeatherSummary();
   renderPresets();
 }
 
@@ -142,6 +209,100 @@ for (const btn of filterButtons) {
     renderPresets();
   });
 }
+
+for (const btn of intervalButtons) {
+  btn.addEventListener("click", async () => {
+    const minutes = Number(btn.dataset.minutes);
+    const updated = await browser.runtime.sendMessage({
+      type: "SET_REFRESH_INTERVAL",
+      intervalMinutes: minutes,
+    });
+    if (updated) {
+      currentState = updated;
+      renderAll();
+    }
+  });
+}
+
+citySearchForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const query = cityInput.value.trim();
+  cityResults.replaceChildren();
+  cityResults.classList.add("cp-hidden");
+
+  if (query.length < 2) {
+    showError("Enter at least 2 characters to search for a city.");
+    return;
+  }
+
+  showError("");
+  citySearchBtn.disabled = true;
+  citySearchBtn.textContent = "Searching…";
+
+  try {
+    const response = await browser.runtime.sendMessage({
+      type: "SEARCH_CITIES",
+      query,
+    });
+
+    if (!response || !response.ok) {
+      showError(response?.error || "City search failed.");
+      return;
+    }
+
+    if (!response.results.length) {
+      showError(`No matching cities found for "${query}".`);
+      return;
+    }
+
+    for (const loc of response.results) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cp-btn";
+      btn.textContent = `${formatLocationLabel(loc)} (${loc.latitude}, ${loc.longitude})`;
+      btn.addEventListener("click", async () => {
+        cityResults.replaceChildren();
+        cityResults.classList.add("cp-hidden");
+        cityInput.value = "";
+        refreshWeatherBtn.textContent = "Syncing…";
+        refreshWeatherBtn.disabled = true;
+        try {
+          const updated = await browser.runtime.sendMessage({
+            type: "SET_LOCATION",
+            location: loc,
+          });
+          if (updated) {
+            currentState = updated;
+            renderAll();
+          }
+        } finally {
+          refreshWeatherBtn.textContent = "Refresh Weather Now";
+          refreshWeatherBtn.disabled = false;
+        }
+      });
+      cityResults.appendChild(btn);
+    }
+    cityResults.classList.remove("cp-hidden");
+  } finally {
+    citySearchBtn.disabled = false;
+    citySearchBtn.textContent = "Search";
+  }
+});
+
+refreshWeatherBtn.addEventListener("click", async () => {
+  refreshWeatherBtn.disabled = true;
+  refreshWeatherBtn.textContent = "Refreshing…";
+  try {
+    const updated = await browser.runtime.sendMessage({ type: "REFRESH_WEATHER" });
+    if (updated) {
+      currentState = updated;
+      renderAll();
+    }
+  } finally {
+    refreshWeatherBtn.disabled = false;
+    refreshWeatherBtn.textContent = "Refresh Weather Now";
+  }
+});
 
 resetBtn.addEventListener("click", async () => {
   const updated = await browser.runtime.sendMessage({ type: "RESET_DEFAULT" });

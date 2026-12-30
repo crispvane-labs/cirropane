@@ -39,7 +39,39 @@
       <p id="activeThemeMode" class="cp-status-sub">Mode: —</p>
       <div class="cp-action-row">
         <button id="resetBtn" type="button" class="cp-btn">Reset to Firefox Default</button>
-        <button id="clearLockBtn" type="button" class="cp-btn cp-hidden">Unlock Manual Theme</button>
+        <button id="clearLockBtn" type="button" class="cp-btn cp-hidden">Unlock &amp; Sync Live Weather</button>
+      </div>
+    </section>
+
+    <section class="cp-status-box" aria-label="Live Weather Sync">
+      <h2 class="cp-section-title">Live Weather Sync (Open-Meteo)</h2>
+      <p id="weatherSummary" class="cp-status-sub">No city selected yet.</p>
+      <p id="weatherError" class="cp-status-error cp-hidden" role="alert"></p>
+
+      <form id="citySearchForm" class="cp-search-row">
+        <label for="cityInput" class="cp-sr-only">Search city name</label>
+        <input
+          id="cityInput"
+          type="text"
+          class="cp-input"
+          placeholder="Enter city (e.g. Melbourne)"
+          autocomplete="off"
+          maxlength="80"
+        >
+        <button id="citySearchBtn" type="submit" class="cp-btn">Search</button>
+      </form>
+
+      <div id="cityResults" class="cp-preset-list cp-hidden" aria-label="City search results"></div>
+
+      <button id="refreshWeatherBtn" type="button" class="cp-btn">Refresh Weather Now</button>
+
+      <div class="cp-interval-block">
+        <p class="cp-status-label">Auto-Refresh Interval</p>
+        <div class="cp-row" role="group" aria-label="Auto refresh interval">
+          <button type="button" class="cp-btn cp-interval-btn" data-minutes="15">15 min</button>
+          <button type="button" class="cp-btn cp-interval-btn" data-minutes="30">30 min</button>
+          <button type="button" class="cp-btn cp-interval-btn" data-minutes="60">60 min</button>
+        </div>
       </div>
     </section>
 
