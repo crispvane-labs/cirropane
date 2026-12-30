@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CirroPane — Help</title>
+  <link rel="stylesheet" href="help.css">
+</head>
+<body>
+  <div class="cp-page">
+    <header class="cp-header">
+      <div>
+        <h1 class="cp-title">CirroPane Help</h1>
+        <p class="cp-subtitle">Search documentation or open an alphabetical Help topic below.</p>
+      </div>
+      <div class="cp-header-actions">
+        <button id="openSettingsFromHelpBtn" type="button" class="cp-btn">Settings</button>
+      </div>
+    </header>
+
+    <section class="cp-card" aria-label="Search Help">
+      <label for="helpSearchInput" class="cp-section-title">Search Help</label>
+      <div class="cp-search-row">
+        <input
+          id="helpSearchInput"
+          type="text"
+          class="cp-input"
+          placeholder='Search Help (e.g. "static image" OR gps NOT blizzard, weath*, section:privacy)'
+          autocomplete="off"
+          maxlength="256"
+        >
+        <button id="clearSearchBtn" type="button" class="cp-btn">Clear</button>
+      </div>
+      <p id="searchStatus" class="cp-body" aria-live="polite"></p>
+    </section>
+
+    <nav class="cp-nav" aria-label="Help Topics">
+      <button type="button" class="cp-btn cp-topic-btn" data-topic="all">All Help Topics</button>
+      <button type="button" class="cp-btn cp-topic-btn" data-topic="features-and-usage">Features and Usage guide</button>
+      <button type="button" class="cp-btn cp-topic-btn" data-topic="legal-and-licenses">Legal &amp; Licenses</button>
+      <button type="button" class="cp-btn cp-topic-btn" data-topic="privacy-and-security">Privacy &amp; Security</button>
+      <button type="button" class="cp-btn cp-topic-btn" data-topic="report-a-concern">Report a Concern</button>
+      <button type="button" class="cp-btn cp-topic-btn" data-topic="third-party-notices">Third Party Notices &amp; Consent</button>
+    </nav>
+
+    <main id="helpContent" class="cp-main" aria-live="polite"></main>
+  </div>
+
+  <script type="module" src="help.js"></script>
+</body>
+</html>

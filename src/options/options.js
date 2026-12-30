@@ -8,6 +8,7 @@ import { applyAppearanceMode, watchSystemAppearance } from "../shared/appearance
 import { STORAGE_KEY } from "../shared/storage.js";
 import { getPreset } from "../themes/presets.js";
 
+const openHelpBtn = document.getElementById("openHelpBtn");
 const closeSettingsBtn = document.getElementById("closeSettingsBtn");
 const modeButtons = Array.from(document.querySelectorAll(".cp-mode-btn"));
 const intervalButtons = Array.from(document.querySelectorAll(".cp-interval-btn"));
@@ -245,6 +246,10 @@ window.addEventListener("keydown", async (event) => {
       `Firefox rejected "${parsed.shortcut}": ${err instanceof Error ? err.message : "Invalid or reserved shortcut."}`
     );
   }
+});
+
+openHelpBtn.addEventListener("click", async () => {
+  await browser.tabs.create({ url: browser.runtime.getURL("src/help/help.html") });
 });
 
 closeSettingsBtn.addEventListener("click", () => {

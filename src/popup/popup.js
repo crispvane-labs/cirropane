@@ -12,6 +12,7 @@ import { PRESET_ORDER, getPreset } from "../themes/presets.js";
 const gearBtn = document.getElementById("gearBtn");
 const quickSettings = document.getElementById("quickSettings");
 const openOptionsBtn = document.getElementById("openOptionsBtn");
+const openHelpPopupBtn = document.getElementById("openHelpPopupBtn");
 const activeThemeName = document.getElementById("activeThemeName");
 const activeThemeMode = document.getElementById("activeThemeMode");
 const resetBtn = document.getElementById("resetBtn");
@@ -286,6 +287,11 @@ gearBtn.addEventListener("click", () => {
 
 openOptionsBtn.addEventListener("click", async () => {
   await browser.runtime.openOptionsPage();
+  window.close();
+});
+
+openHelpPopupBtn.addEventListener("click", async () => {
+  await browser.tabs.create({ url: browser.runtime.getURL("src/help/help.html") });
   window.close();
 });
 
