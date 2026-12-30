@@ -1,0 +1,58 @@
+{
+  "manifest_version": 3,
+  "name": "CirroPane",
+  "version": "0.1.0",
+  "description": "Dynamically updates Firefox browser chrome and New Tab accents with static weather-matched themes.",
+  "icons": {
+    "16": "assets/icons/icon16.png",
+    "32": "assets/icons/icon32.png",
+    "48": "assets/icons/icon48.png",
+    "128": "assets/icons/icon128.png"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "{c7e4a9b2-6d1f-4e8a-9b3c-5f2a8d1e7c40}",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": ["none"],
+        "optional": ["locationInfo"]
+      }
+    }
+  },
+  "permissions": [
+    "theme",
+    "alarms",
+    "storage"
+  ],
+  "optional_permissions": [
+    "geolocation"
+  ],
+  "host_permissions": [
+    "https://api.open-meteo.com/*",
+    "https://geocoding-api.open-meteo.com/*"
+  ],
+  "background": {
+    "scripts": ["src/background/index.js"],
+    "type": "module"
+  },
+  "action": {
+    "default_title": "CirroPane — Click to preview next static weather theme",
+    "default_icon": {
+      "16": "assets/icons/icon16.png",
+      "32": "assets/icons/icon32.png",
+      "48": "assets/icons/icon48.png",
+      "128": "assets/icons/icon128.png"
+    }
+  },
+  "commands": {
+    "refresh-weather-theme": {
+      "description": "Refresh weather and update static Firefox theme"
+    },
+    "reset-default-theme": {
+      "description": "Reset Firefox back to its default browser theme"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none';"
+  }
+}

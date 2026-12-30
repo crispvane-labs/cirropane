@@ -1,0 +1,28 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Build & Release Artifacts (Dual-Target Untracked Split)
+dist/
+*.xpi
+*.zip
+*.sha256
+
+# Secrets & Local Environment
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+
+# Python & Node Caches
+__pycache__/
+*.pyc
+.venv/
+node_modules/
